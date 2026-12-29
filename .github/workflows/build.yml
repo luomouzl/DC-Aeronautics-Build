@@ -1,0 +1,79 @@
+name: Build Forge 1.20.1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml', 'collect.py']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.project }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: sable-DC
+            ref: 64c1a8ef615734c79ea1f1cb05f83f2924e2a148
+            command: .\build.cmd release
+          - project: Simulated-Project-DC
+            ref: b2cb45b7e936992d4d361167dc632ac2460cf5f0
+            command: .\gradlew.bat :simulated:build :aeronautics:build :offroad:build --console=plain
+          - project: create-propulsion-simulated-DC
+            ref: 0858244818c8c8102ccf0a02e0b80b7e9fb5e7f2
+            command: .\gradlew.bat build --console=plain
+          - project: aeronautics-utility-objects-DC
+            ref: 2aa964fa41d22bc0475fdd9bde01ffabfb83a977
+            command: .\gradlew.bat build --console=plain
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SHZSZHS/${{ matrix.project }}
+          ref: ${{ matrix.ref }}
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile
+        working-directory: src
+        run: ${{ matrix.command }}
+      - name: Verify and collect production JARs
+        run: python collect.py ${{ matrix.project }} ${{ matrix.ref }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.project }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: package
+      - name: Check and hash six mods
+        working-directory: package
+        run: |
+          test "$(find mods -type f -name '*.jar' | wc -l)" -eq 6
+          sha256sum mods/*.jar | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DC-Aeronautics-Forge-1.20.1
+          path: package/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
