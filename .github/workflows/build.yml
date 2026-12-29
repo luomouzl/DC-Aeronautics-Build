@@ -56,6 +56,18 @@ jobs:
             $settings.Replace("foojay-resolver-convention' version '0.8.0'", "foojay-resolver-convention' version '1.0.0'") |
               Set-Content settings.gradle -Encoding utf8NoBOM
           }
+      - name: Supply missing Forge mergetool for Sable
+        if: matrix.project == 'sable-DC'
+        working-directory: src
+        run: |
+          $artifact = 'net/minecraftforge/mergetool/1.1.7/mergetool-1.1.7.jar'
+          $dest = "libs/offline-maven/$artifact"
+          if (!(Test-Path -LiteralPath $dest)) {
+            Invoke-WebRequest "https://maven.minecraftforge.net/$artifact" -OutFile $dest -MaximumRetryCount 3
+          }
+          if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne 'd80c6163da3c1b57da5cb6489b5d1b59aa5adac0f23cb6ef72026a6c18493449') {
+            throw 'Unexpected Forge mergetool SHA-256'
+          }
       - name: Compile
         working-directory: src
         run: ${{ matrix.command }}
