@@ -30,25 +30,38 @@ jobs:
             ref: 2aa964fa41d22bc0475fdd9bde01ffabfb83a977
             command: .\gradlew.bat build --console=plain
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: SHZSZHS/${{ matrix.project }}
           ref: ${{ matrix.ref }}
           path: src
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: |
+            21
+            17
+      - name: Make Java toolchains available to Gradle
+        working-directory: src
+        run: |
+          Add-Content gradle.properties "`norg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64"
+          # Foojay 0.8 references IBM_SEMERU, which was removed in Gradle 9.
+          if ((Test-Path gradle/wrapper/gradle-wrapper.properties) -and
+              (Select-String -Quiet -Path gradle/wrapper/gradle-wrapper.properties -Pattern 'gradle-9\.')) {
+            $settings = Get-Content -Raw settings.gradle
+            $settings.Replace("foojay-resolver-convention' version '0.8.0'", "foojay-resolver-convention' version '1.0.0'") |
+              Set-Content settings.gradle -Encoding utf8NoBOM
+          }
       - name: Compile
         working-directory: src
         run: ${{ matrix.command }}
       - name: Verify and collect production JARs
         run: python collect.py ${{ matrix.project }} ${{ matrix.ref }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: part-${{ matrix.project }}
           path: out/
@@ -60,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: part-*
           merge-multiple: true
